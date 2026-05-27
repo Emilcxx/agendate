@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Cancelar turno - Agendate</title>
+    <style>
+        body { font-family: Arial; text-align: center; margin-top: 50px; }
+        .exito { color: green; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+    <h1>Agendate</h1>
+    <div th:class="${exito} ? 'exito' : 'error'">
+        <p th:text="${mensaje}"></p>
+    </div>
+    <a href="/">Volver al inicio</a>
+</body>
+</html>

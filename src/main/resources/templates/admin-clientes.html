@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestión de Clientes - Agendate</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .header { background-color: #d63384; color: white; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+        .btn-primary { background-color: #d63384; border-color: #d63384; }
+        .btn-primary:hover { background-color: #b82c6f; border-color: #b82c6f; }
+        .table thead { background-color: #d63384; color: white; }
+    </style>
+</head>
+<body>
+    <div class="container py-4">
+        <div class="header text-center">
+            <h1>👥 Gestión de Clientes</h1>
+            <p class="mb-0">Administrá los clientes del centro</p>
+            <div class="mt-2">
+                <a href="/admin/servicios" class="btn btn-sm btn-light">💅 Servicios</a>
+                <a href="/admin/profesionales" class="btn btn-sm btn-light">💇‍♀️ Profesionales</a>
+                <a href="/agenda" class="btn btn-sm btn-light">📅 Agenda</a>
+                <a href="/logout" class="btn btn-sm btn-danger">🚪 Salir</a>
+            </div>
+        </div>
+
+        <!-- Botón para crear nuevo cliente -->
+        <div class="mb-3 text-end">
+            <button class="btn btn-primary" onclick="mostrarFormularioNuevo()">➕ Nuevo Cliente</button>
+        </div>
+
+        <!-- Formulario oculto para crear/editar -->
+        <div class="card mb-4" id="formClienteCard" style="display: none;">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0" id="formTitulo">Nuevo Cliente</h5>
+            </div>
+            <div class="card-body">
+                <form id="clienteForm">
+                    <input type="hidden" id="clienteId">
+                    <div class="row">
+                        <div class="col-md-4"><label>Nombre</label><input type="text" id="nombre" class="form-control" required></div>
+                        <div class="col-md-3"><label>Teléfono</label><input type="text" id="telefono" class="form-control" required></div>
+                        <div class="col-md-3"><label>Email</label><input type="email" id="email" class="form-control"></div>
+                        <div class="col-md-2"><button type="submit" class="btn btn-primary mt-4">Guardar</button></div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Tabla de clientes -->
+        <div class="card">
+            <div class="card-header bg-secondary text-white"><h5>📋 Lista de Clientes</h5></div>
+            <div class="card-body">
+                <table class="table table-bordered">
+                    <thead><tr><th>ID</th><th>Nombre</th><th>Teléfono</th><th>Email</th><th>Acciones</th></tr></thead>
+                    <tbody id="tablaClientes"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = 'http://localhost:8080/api';
+
+        async function cargarClientes() {
+            const res = await fetch(`${API}/clientes`);
+            const datos = await res.json();
+            const tbody = document.getElementById('tablaClientes');
+            tbody.innerHTML = '';
+            datos.forEach(c => {
+                tbody.innerHTML += `<tr>
+                    <td>${c.id}</td>
+                    <td>${c.nombre}</td>
+                    <td>${c.telefono}</td>
+                    <td>${c.email || '-'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning" onclick="editar(${c.id})">✏️ Editar</button>
+                        <button class="btn btn-sm btn-danger" onclick="eliminar(${c.id})">🗑️ Eliminar</button>
+                    </td>
+                </tr>`;
+            });
+        }
+
+        function mostrarFormularioNuevo() {
+            document.getElementById('formClienteCard').style.display = 'block';
+            document.getElementById('formTitulo').innerHTML = '➕ Nuevo Cliente';
+            document.getElementById('clienteForm').reset();
+            document.getElementById('clienteId').value = '';
+            window.scrollTo({ top: 0 });
+        }
+
+        async function editar(id) {
+            const res = await fetch(`${API}/clientes/${id}`);
+            const c = await res.json();
+            document.getElementById('clienteId').value = c.id;
+            document.getElementById('nombre').value = c.nombre;
+            document.getElementById('telefono').value = c.telefono;
+            document.getElementById('email').value = c.email || '';
+            document.getElementById('formTitulo').innerHTML = '✏️ Editando: ' + c.nombre;
+            document.getElementById('formClienteCard').style.display = 'block';
+            window.scrollTo({ top: 0 });
+        }
+
+        document.getElementById('clienteForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('clienteId').value;
+            const cliente = {
+                nombre: document.getElementById('nombre').value,
+                telefono: document.getElementById('telefono').value,
+                email: document.getElementById('email').value
+            };
+
+            let url = `${API}/clientes`;
+            let method = 'POST';
+
+            if (id) {
+                url = `${API}/clientes/${id}`;
+                method = 'PUT';
+            }
+
+            const res = await fetch(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(cliente)
+            });
+
+            if (res.ok) {
+                alert(id ? '✅ Cliente actualizado' : '✅ Cliente creado');
+                document.getElementById('formClienteCard').style.display = 'none';
+                cargarClientes();
+            } else {
+                const error = await res.text();
+                alert('❌ Error: ' + error);
+            }
+        };
+
+        async function eliminar(id) {
+            if (confirm('¿Eliminar este cliente? Solo se eliminará si no tiene turnos.')) {
+                const res = await fetch(`${API}/clientes/${id}`, { method: 'DELETE' });
+                if (res.ok) {
+                    alert('✅ Cliente eliminado');
+                    cargarClientes();
+                } else {
+                    const error = await res.text();
+                    alert('❌ ' + error);
+                }
+            }
+        }
+
+        cargarClientes();
+    </script>
+</body>
+</html>

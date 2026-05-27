@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Agendate - Mi Agenda</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background-color: #f8f9fa; }
+        .header { background-color: #d63384; color: white; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+        .table-turnos { background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .cancelado { text-decoration: line-through; background-color: #f8d7da; color: #721c24; }
+        .asistido { background-color: #d4edda; }
+        .btn-primary { background-color: #d63384; border-color: #d63384; }
+        .btn-primary:hover { background-color: #b82c6f; border-color: #b82c6f; }
+        .btn-whatsapp { background-color: #25D366; color: white; border: none; }
+        .btn-whatsapp:hover { background-color: #1da851; }
+        .detalle-row { cursor: pointer; }
+        .detalle-row:hover { background-color: #f5f5f5; }
+    </style>
+</head>
+<body>
+    <div class="container py-4">
+        <div class="header text-center">
+            <h1>💅 Mi Agenda</h1>
+            <p class="mb-0">Gestioná tus turnos fácilmente</p>
+            <div class="mt-2">
+                <div id="adminLinks" style="display: none;">
+                    <a href="/admin/servicios" class="btn btn-sm btn-light">💅 Servicios</a>
+                    <a href="/admin/clientes" class="btn btn-sm btn-light">👥 Clientes</a>
+                    <a href="/admin/profesionales" class="btn btn-sm btn-light">💇‍♀️ Profesionales</a>
+                </div>
+                <a href="/logout" class="btn btn-sm btn-danger">🚪 Salir</a>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <label class="form-label">👩 Profesional</label>
+                <select class="form-select" id="profesionalId">
+                    <option value="">Seleccioná...</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">📅 Fecha</label>
+                <input type="date" class="form-control" id="fecha">
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <button class="btn btn-primary w-100" onclick="cargarTurnos()">
+                    <i class="fas fa-search"></i> Buscar turnos
+                </button>
+            </div>
+        </div>
+
+        <div class="table-turnos">
+            <table class="table table-hover mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Hora</th>
+                        <th>Cliente</th>
+                        <th>Servicio</th>
+                        <th>Precio</th>
+                        <th>Duración</th>
+                        <th>Teléfono</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="turnosTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="modal fade" id="detalleModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">📋 Detalle del turno</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="detalleBody"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const API = 'http://localhost:8080/api';
+        let isAdmin = false;
+        let profesionales = [];
+        let modal;
+
+        async function inicializar() {
+            await obtenerRol();
+            await cargarProfesionales();
+            document.getElementById('fecha').value = new Date().toISOString().split('T')[0];
+            if (isAdmin) {
+                document.getElementById('adminLinks').style.display = 'block';
+            } else {
+                await cargarTurnosPorProfesionalLogueado();
+            }
+        }
+
+        async function obtenerRol() {
+            try {
+                const res = await fetch('/api/auth/rol');
+                const data = await res.json();
+                isAdmin = data.rol === 'ADMIN';
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarProfesionales() {
+            const res = await fetch(`${API}/profesionales/activos`);
+            profesionales = await res.json();
+            const select = document.getElementById('profesionalId');
+            select.innerHTML = '<option value="">Seleccioná...</option>';
+            profesionales.forEach(p => {
+                select.innerHTML += `<option value="${p.id}">${p.nombre} - ${p.especialidad}</option>`;
+            });
+            if (!isAdmin) {
+                await cargarTurnosPorProfesionalLogueado();
+            }
+        }
+
+        async function cargarTurnosPorProfesionalLogueado() {
+            try {
+                const userRes = await fetch('/api/auth/username');
+                const userData = await userRes.json();
+                const username = userData.username;
+                let profesionalEncontrado = null;
+                for (let prof of profesionales) {
+                    if (prof.nombre.toLowerCase().includes(username.toLowerCase())) {
+                        profesionalEncontrado = prof;
+                        break;
+                    }
+                }
+                if (profesionalEncontrado) {
+                    document.getElementById('profesionalId').value = profesionalEncontrado.id;
+                    document.getElementById('profesionalId').disabled = true;
+                    await cargarTurnos();
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        async function cargarTurnos() {
+            const profesionalId = document.getElementById('profesionalId').value;
+            if (!profesionalId) return;
+            const fecha = document.getElementById('fecha').value;
+            const res = await fetch(`${API}/turnos/profesional/${profesionalId}/fecha?fecha=${fecha}`);
+            const turnos = await res.json();
+            const tbody = document.getElementById('turnosTable');
+            if (turnos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay turnos para esta fecha</td></tr>';
+                return;
+            }
+            tbody.innerHTML = '';
+            turnos.forEach(t => {
+                const fechaHora = new Date(t.fechaHora);
+                const hora = fechaHora.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+                let estadoClass = '';
+                let estadoText = t.estado;
+                if (t.estado === 'CANCELADO') estadoClass = 'cancelado';
+                if (t.estado === 'COMPLETADO') estadoClass = 'asistido';
+                tbody.innerHTML += `
+                    <tr class="${estadoClass}">
+                        <td>${hora}</td>
+                        <td class="detalle-row" onclick="verDetalle(${t.id})">${t.cliente?.nombre || 'N/A'}</td>
+                        <td>${t.servicio?.nombre || 'N/A'}</td>
+                        <td>$${t.servicio?.precio || 0}</td>
+                        <td>${t.servicio?.duracionMinutos || 0} min</td>
+                        <td>
+                            <a href="https://wa.me/${t.cliente?.telefono}" target="_blank" class="btn btn-sm btn-whatsapp me-1">
+                                <i class="fab fa-whatsapp"></i>
+                            </a>
+                            ${t.cliente?.telefono || 'N/A'}
+                        </td>
+                        <td>${estadoText}</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" onclick="cancelar(${t.id})" ${t.estado !== 'RESERVADO' ? 'disabled' : ''}>Cancelar</button>
+                            <button class="btn btn-sm btn-success" onclick="completar(${t.id})" ${t.estado !== 'RESERVADO' ? 'disabled' : ''}>Asistió</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function cancelar(id) {
+            if (!confirm('¿Cancelar este turno?')) return;
+            const res = await fetch(`${API}/turnos/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                alert('Turno cancelado');
+                await cargarTurnos();
+            }
+        }
+
+        async function completar(id) {
+            if (!confirm('¿Marcar como asistido?')) return;
+            const res = await fetch(`${API}/turnos/${id}/completar`, { method: 'PATCH' });
+            if (res.ok) {
+                alert('Turno marcado como asistido');
+                await cargarTurnos();
+            }
+        }
+
+        async function verDetalle(id) {
+            if (!modal) modal = new bootstrap.Modal(document.getElementById('detalleModal'));
+            const res = await fetch(`${API}/turnos/${id}`);
+            const t = await res.json();
+            const fechaHora = new Date(t.fechaHora);
+            document.getElementById('detalleBody').innerHTML = `
+                <p><strong>🧑 Cliente:</strong> ${t.cliente?.nombre}</p>
+                <p><strong>📞 Teléfono:</strong> ${t.cliente?.telefono}</p>
+                <p><strong>📧 Email:</strong> ${t.cliente?.email || 'No registrado'}</p>
+                <hr>
+                <p><strong>💅 Servicio:</strong> ${t.servicio?.nombre}</p>
+                <p><strong>⏱️ Duración:</strong> ${t.servicio?.duracionMinutos} min</p>
+                <p><strong>💰 Precio:</strong> $${t.servicio?.precio}</p>
+                <hr>
+                <p><strong>📅 Fecha:</strong> ${fechaHora.toLocaleDateString()}</p>
+                <p><strong>⏰ Hora:</strong> ${fechaHora.toLocaleTimeString()}</p>
+                <p><strong>📌 Estado:</strong> ${t.estado}</p>
+                <p><strong>🔑 Token:</strong> <code>${t.cancelToken?.substring(0, 20)}...</code></p>
+            `;
+            modal.show();
+        }
+
+        inicializar();
+    </script>
+</body>
+</html>
